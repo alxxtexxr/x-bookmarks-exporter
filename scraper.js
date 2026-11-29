@@ -30,9 +30,13 @@ var XBE_ARRAY_SEPARATOR = ", ";
 
 // Auto-scroll tuning.
 var XBE_SCROLL_STEP_DELAY = 1200; // ms to wait after each scroll for new posts
-var XBE_SCROLL_STALL_DELAY = 3000; // longer wait once a step brings nothing new
+var XBE_SCROLL_STALL_DELAY = 3000; // base wait once a step brings nothing new
+var XBE_SCROLL_STALL_MAX_DELAY = 20000; // backoff cap while the feed is silent
 var XBE_SCROLL_MAX_STEPS = 400; // hard stop
 var XBE_SCROLL_STALL_LIMIT = 6; // consecutive quiet steps before giving up
+var XBE_SCROLL_MAX_RETRIES = 4; // times to click X's inline retry cell
+var XBE_SCROLL_NUDGE = 300; // px to back off before re-pinning to the bottom
+var XBE_SCROLL_QUIET_NUDGE = 900; // bigger back-off once the feed goes quiet
 // How many consecutive posts at the oldest end of the timeline must belong to
 // the boundary month (or older) before the scroll stops. A single stray old
 // bookmark inside a newer run must not end the export early:
@@ -231,7 +235,7 @@ async function xbeScrapeArticle(article) {
 
 // YYYY-MM of a rendered post, or null when its label cannot be parsed.
 function xbePostMonth(article) {
-  const statusLink = article.querySelector('a[href*="/status/"]');
+  const statusLink = article?.querySelector?.('a[href*="/status/"]');
   const date = xbeResolvePostDate(statusLink?.innerText.trim() || null);
 
   return date ? date.slice(0, 7) : null;
@@ -280,6 +284,24 @@ function xbeFindScroller() {
   return candidates.find(xbeIsScrollable) ?? doc ?? document.documentElement;
 }
 
+// Escalating wait while the feed produces nothing: 3s, 6s, 9s … capped.
+function xbeQuietDelay(quiet) {
+  return Math.min(
+    XBE_SCROLL_STALL_DELAY * quiet,
+    XBE_SCROLL_STALL_MAX_DELAY
+  );
+}
+
+// X renders an inline retry cell when pagination errors out. Clicking it resumes
+// loading without losing the scroll position.
+function xbeRetryButton() {
+  return (
+    [...document.querySelectorAll("button")].find(button =>
+      /^(retry|try again|reload)$/i.test(button.innerText.trim())
+    ) ?? null
+  );
+}
+
 function xbeSetScrollTop(scroller, top) {
   const isDocument =
     scroller === document.scrollingElement ||
@@ -297,10 +319,10 @@ function xbeSetScrollTop(scroller, top) {
 // Nudges upwards first: when the page is already pinned to the bottom,
 // scrollTo(bottom) is a no-op that fires no scroll event, so X's infinite
 // scroll never gets triggered and the timeline looks "finished".
-async function xbeScrollToBottom(scroller) {
+async function xbeScrollToBottom(scroller, nudge = XBE_SCROLL_NUDGE) {
   const maxTop = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
 
-  xbeSetScrollTop(scroller, Math.max(0, maxTop - 300));
+  xbeSetScrollTop(scroller, Math.max(0, maxTop - nudge));
   await xbeSleep(150);
   xbeSetScrollTop(scroller, maxTop);
 }
@@ -312,12 +334,17 @@ async function xbeAutoScrollUntilMonth(targetMonth, onStep) {
   const scroller = xbeFindScroller();
   let lastHeight = -1;
   let quiet = 0;
+  let retries = 0;
 
   for (let step = 1; step <= XBE_SCROLL_MAX_STEPS; step++) {
-    await xbeScrollToBottom(scroller);
+    // A bigger back-off once the feed is silent re-triggers X's sentinel more
+    // reliably than pinning to the very bottom again.
+    await xbeScrollToBottom(
+      scroller,
+      quiet > 0 ? XBE_SCROLL_QUIET_NUDGE : XBE_SCROLL_NUDGE
+    );
 
-    // Back off once steps stop producing anything.
-    await xbeSleep(quiet > 0 ? XBE_SCROLL_STALL_DELAY : XBE_SCROLL_STEP_DELAY);
+    await xbeSleep(quiet === 0 ? XBE_SCROLL_STEP_DELAY : xbeQuietDelay(quiet));
 
     const added = onStep ? await onStep() : 0;
 
@@ -334,10 +361,22 @@ async function xbeAutoScrollUntilMonth(targetMonth, onStep) {
     } else {
       quiet += 1;
 
-      if (quiet >= XBE_SCROLL_STALL_LIMIT) {
+      // X usually shows "Something went wrong / Retry" here instead of simply
+      // ending the timeline. Clicking it is what gets past the stall.
+      const retryBtn = xbeRetryButton();
+
+      if (retryBtn && retries < XBE_SCROLL_MAX_RETRIES) {
+        retries += 1;
+        console.warn(
+          `[WARN] Feed stalled, clicking "${retryBtn.innerText.trim()}" (${retries}/${XBE_SCROLL_MAX_RETRIES}).`
+        );
+        retryBtn.click();
+        await xbeSleep(2000);
+        quiet = 0;
+      } else if (quiet >= XBE_SCROLL_STALL_LIMIT) {
         const tailMonths = xbeTailMonths(xbeCollectArticles());
         console.warn(
-          `[WARN] No new posts after ${quiet} quiet scroll(s); oldest months: ${tailMonths.join(", ") || "none"}.`
+          `[WARN] No new posts after ${quiet} quiet scroll(s); oldest months: ${tailMonths.join(", ") || "none"}${retryBtn ? " (retry button still present)" : ""}.`
         );
         return { reached: false, steps: step, reason: "no more posts", tailMonths };
       }
