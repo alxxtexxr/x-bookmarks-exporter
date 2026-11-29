@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>X Bookmark Exporter</title>
+    <style>
+      body {
+        width: 240px;
+        margin: 0;
+        padding: 14px;
+        font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+        color: #0f1419;
+        background: #fff;
+      }
+
+      h1 {
+        margin: 0 0 10px;
+        font-size: 14px;
+        font-weight: 600;
+      }
+
+      button {
+        width: 100%;
+        padding: 8px 10px;
+        font: inherit;
+        font-weight: 500;
+        color: #fff;
+        background: #0f1419;
+        border: 0;
+        border-radius: 8px;
+        cursor: pointer;
+      }
+
+      button:hover:not(:disabled) {
+        background: #272c30;
+      }
+
+      button:disabled {
+        cursor: progress;
+        opacity: 0.6;
+      }
+
+      #status {
+        margin: 0;
+        color: #0a7d33;
+        overflow-wrap: anywhere;
+      }
+
+      /* An empty <p> is 0px tall, so the gap only appears once there is text.
+         Kept as display:none-free on purpose so the aria-live region stays in
+         the accessibility tree. */
+      #status:not(:empty) {
+        margin-top: 10px;
+      }
+
+      #status[data-state="pending"] {
+        color: #5f6368;
+      }
+
+      #status[data-state="error"] {
+        color: #b3261e;
+      }
+
+      @media (prefers-color-scheme: dark) {
+        body {
+          color: #e7e9ea;
+          background: #15202b;
+        }
+
+        button {
+          color: #0f1419;
+          background: #e7e9ea;
+        }
+
+        button:hover:not(:disabled) {
+          background: #d3d7da;
+        }
+
+        #status {
+          color: #5fd08a;
+        }
+
+        #status[data-state="pending"] {
+          color: #8b98a5;
+        }
+
+        #status[data-state="error"] {
+          color: #ff8a80;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <h1>X Bookmark Exporter</h1>
+    <button type="button" id="start">Start Exporting</button>
+    <p id="status" role="status" aria-live="polite"></p>
+    <script src="script.js"></script>
+  </body>
+</html>

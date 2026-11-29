@@ -1,0 +1,12 @@
+{
+  "name": "X Bookmark Exporter",
+  "description": "X Bookmark Exporter",
+  "version": "0.1",
+  "manifest_version": 3,
+  "action": {
+    "default_popup": "popup.html",
+    "default_icon": "icon.png"
+  },
+  "permissions": ["scripting", "activeTab"],
+  "host_permissions": ["https://x.com/*", "https://twitter.com/*"]
+}
