@@ -79,15 +79,30 @@
         background: #272c30;
       }
 
+      /* Disabled because the page is wrong: not-allowed, not progress. */
       button:disabled {
-        cursor: progress;
+        cursor: not-allowed;
         opacity: 0.6;
+      }
+
+      /* Busy = an export is actually running. */
+      button[data-busy="true"] {
+        cursor: progress;
       }
 
       #status {
         margin: 0;
         color: #0a7d33;
         overflow-wrap: anywhere;
+      }
+
+      #status a {
+        color: inherit;
+        text-decoration: underline;
+      }
+
+      #status a:hover {
+        text-decoration: none;
       }
 
       /* An empty <p> is 0px tall, so the gap only appears once there is text.

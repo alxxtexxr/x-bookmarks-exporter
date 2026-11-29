@@ -5,6 +5,11 @@
 // re-injected on every click, and `const`/`let` would throw
 // "Identifier has already been declared" on the second run.
 
+// The extension is only meant to run on the bookmarks/history page. Chrome's
+// host_permissions cannot express that (a path there is treated as "/*"), so
+// the page is checked in code — here and again in the popup.
+var XBE_ALLOWED_PATH = "/i/history";
+
 var XBE_MONTHS = {
   jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5,
   jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11
@@ -38,6 +43,13 @@ var XBE_MONTH_CONFIRM = 3;
 // Note: innerText (not textContent) is used on purpose for post copy and
 // header labels — it reflects rendered line breaks in X's whitespace-pre-wrap
 // blocks, which textContent would flatten.
+
+function xbeOnAllowedPage() {
+  return (
+    location.hostname === "x.com" &&
+    location.pathname.startsWith(XBE_ALLOWED_PATH)
+  );
+}
 
 function xbeSleep(ms) {
   return new Promise(resolve => setTimeout(resolve, ms));
@@ -361,6 +373,11 @@ function xbeBuildTimestamp(date) {
 }
 
 async function xbeExportBookmarks(options) {
+  if (!xbeOnAllowedPage()) {
+    console.warn(`[WARN] Refusing to run outside x.com${XBE_ALLOWED_PATH}.`);
+    return { count: 0, blocked: true, scroll: null };
+  }
+
   const untilMonth = options?.untilMonth || null;
 
   console.log(

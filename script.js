@@ -8,9 +8,59 @@ document.addEventListener("DOMContentLoaded", () => {
   const monthSelect = document.querySelector("#untilMonth");
   const yearSelect = document.querySelector("#untilYear");
 
+  // Chrome cannot restrict host_permissions by path (a path is treated as
+  // "/*"), so the allowed page is enforced here and again in scraper.js.
+  const ALLOWED_URL = "https://x.com/i/history";
+
+  let activeTabAllowed = false;
+
+  const isAllowedUrl = url =>
+    typeof url === "string" && url.startsWith(ALLOWED_URL);
+
   const setStatus = (message, state = "ok") => {
     statusEl.textContent = message;
     statusEl.dataset.state = state;
+  };
+
+  // Same message everywhere the gate blocks, with the page as a real link so
+  // it is one click (and keyboard-focusable) away instead of text to copy.
+  const setBlockedStatus = () => {
+    statusEl.textContent = "";
+    statusEl.dataset.state = "error";
+
+    const link = document.createElement("a");
+    link.href = ALLOWED_URL;
+    link.target = "_blank";
+    link.rel = "noopener";
+    link.textContent = "x.com/i/history";
+
+    statusEl.append("Open ", link, " to use this extension.");
+  };
+
+  const getActiveTab = async () => {
+    const [tab] = await chrome.tabs.query({
+      active: true,
+      currentWindow: true
+    });
+    return tab;
+  };
+
+  // Gates the whole popup: outside x.com/i/history nothing can be exported.
+  const syncGate = async () => {
+    try {
+      activeTabAllowed = isAllowedUrl((await getActiveTab())?.url);
+    } catch {
+      // No readable tab URL (e.g. a chrome:// page) -> not allowed.
+      activeTabAllowed = false;
+    }
+
+    startBtn.disabled = !activeTabAllowed;
+
+    if (activeTabAllowed) {
+      setStatus("");
+    } else {
+      setBlockedStatus();
+    }
   };
 
   const pad = n => String(n).padStart(2, "0");
@@ -88,8 +138,14 @@ document.addEventListener("DOMContentLoaded", () => {
 
   syncMonthOptions();
   syncAutoScrollState();
+  syncGate();
 
   startBtn.addEventListener("click", async () => {
+    if (!activeTabAllowed) {
+      setBlockedStatus();
+      return;
+    }
+
     const useAutoScroll = autoScrollEl.checked;
     const untilMonth = `${yearSelect.value}-${monthSelect.value}`;
 
@@ -101,6 +157,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     startBtn.disabled = true;
+    startBtn.dataset.busy = "true";
     setStatus(
       useAutoScroll
         ? `Scrolling back to ${monthLabel(untilMonth)}…`
@@ -109,10 +166,7 @@ document.addEventListener("DOMContentLoaded", () => {
     );
 
     try {
-      const [tab] = await chrome.tabs.query({
-        active: true,
-        currentWindow: true
-      });
+      const tab = await getActiveTab();
 
       // 1. Define the scraper in the page's isolated world (re-injecting the
       //    file is safe: scraper.js only uses function declarations and `var`).
@@ -129,7 +183,14 @@ document.addEventListener("DOMContentLoaded", () => {
         args: [{ untilMonth: useAutoScroll ? untilMonth : null }]
       });
 
-      const { count = 0, scroll = null } = injection?.result ?? {};
+      const { count = 0, scroll = null, blocked = false } =
+        injection?.result ?? {};
+
+      // scraper.js refuses to run off the allowed page as a second layer.
+      if (blocked) {
+        setBlockedStatus();
+        return;
+      }
 
       if (count === 0) {
         setStatus("No posts found — open your X bookmarks page first.", "error");
@@ -159,7 +220,8 @@ document.addEventListener("DOMContentLoaded", () => {
     } catch (error) {
       setStatus(`Failed: ${error.message}`, "error");
     } finally {
-      startBtn.disabled = false;
+      delete startBtn.dataset.busy;
+      startBtn.disabled = !activeTabAllowed;
     }
   });
 });
