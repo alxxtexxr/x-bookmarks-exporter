@@ -1,6 +1,6 @@
 {
-  "name": "X Bookmark Exporter",
-  "description": "X Bookmark Exporter",
+  "name": "X Bookmarks Exporter",
+  "description": "Export your X bookmarks to CSV, auto-scrolling back to any month",
   "version": "0.1",
   "manifest_version": 3,
   "action": {
