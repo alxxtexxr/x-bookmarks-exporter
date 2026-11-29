@@ -2,17 +2,111 @@
 // into the active tab's isolated world and then invoked there.
 
 document.addEventListener("DOMContentLoaded", () => {
-  const startBtn = document.getElementById("start");
-  const statusEl = document.getElementById("status");
+  const startBtn = document.querySelector("#start");
+  const statusEl = document.querySelector("#status");
+  const autoScrollEl = document.querySelector("#autoScroll");
+  const monthSelect = document.querySelector("#untilMonth");
+  const yearSelect = document.querySelector("#untilYear");
 
   const setStatus = (message, state = "ok") => {
     statusEl.textContent = message;
     statusEl.dataset.state = state;
   };
 
+  const pad = n => String(n).padStart(2, "0");
+  const monthKey = date => `${date.getFullYear()}-${pad(date.getMonth() + 1)}`;
+
+  // "2026-10" -> "October 2026"
+  const monthLabel = value => {
+    const [year, month] = value.split("-").map(Number);
+    return new Date(year, month - 1, 1).toLocaleString(undefined, {
+      month: "long",
+      year: "numeric"
+    });
+  };
+
+  const addOption = (select, value, label) => {
+    const option = document.createElement("option");
+    option.value = value;
+    option.textContent = label;
+    select.append(option);
+  };
+
+  const now = new Date();
+  const currentMonth = monthKey(now);
+
+  for (let index = 0; index < 12; index += 1) {
+    addOption(
+      monthSelect,
+      pad(index + 1),
+      new Date(2000, index, 1).toLocaleString(undefined, { month: "long" })
+    );
+  }
+
+  // Ten years back is plenty for a bookmark timeline.
+  for (let offset = 0; offset <= 10; offset += 1) {
+    const year = String(now.getFullYear() - offset);
+    addOption(yearSelect, year, year);
+  }
+
+  // Default: this year + last month. In January that combination would be a
+  // future month, so the actual previous calendar month is used instead
+  // (December of last year) — otherwise the default would be unselectable.
+  const previousMonth = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+  monthSelect.value = pad(previousMonth.getMonth() + 1);
+  yearSelect.value = String(previousMonth.getFullYear());
+
+  // This month and later cannot be a boundary: there would be nothing to
+  // scroll past. They only need disabling for the current year, since the year
+  // list already stops at this year.
+  const syncMonthOptions = () => {
+    const isCurrentYear = yearSelect.value === String(now.getFullYear());
+    const currentMonthNumber = now.getMonth() + 1;
+    let lastEnabled = null;
+
+    for (const option of monthSelect.options) {
+      option.disabled =
+        isCurrentYear && Number(option.value) >= currentMonthNumber;
+
+      if (!option.disabled) lastEnabled = option.value;
+    }
+
+    // Switching back to the current year can leave an invalid month selected.
+    if (isCurrentYear && Number(monthSelect.value) >= currentMonthNumber) {
+      monthSelect.value = lastEnabled;
+    }
+  };
+
+  const syncAutoScrollState = () => {
+    const enabled = autoScrollEl.checked;
+    monthSelect.disabled = !enabled;
+    yearSelect.disabled = !enabled;
+  };
+
+  yearSelect.addEventListener("change", syncMonthOptions);
+  autoScrollEl.addEventListener("change", syncAutoScrollState);
+
+  syncMonthOptions();
+  syncAutoScrollState();
+
   startBtn.addEventListener("click", async () => {
+    const useAutoScroll = autoScrollEl.checked;
+    const untilMonth = `${yearSelect.value}-${monthSelect.value}`;
+
+    // Belt and braces: the invalid months are disabled above, but a stale
+    // selection could still slip through.
+    if (useAutoScroll && untilMonth >= currentMonth) {
+      setStatus(`Pick a month before ${monthLabel(currentMonth)}.`, "error");
+      return;
+    }
+
     startBtn.disabled = true;
-    setStatus("Exporting...", "pending");
+    setStatus(
+      useAutoScroll
+        ? `Scrolling back to ${monthLabel(untilMonth)}…`
+        : "Exporting…",
+      "pending"
+    );
 
     try {
       const [tab] = await chrome.tabs.query({
@@ -28,19 +122,40 @@ document.addEventListener("DOMContentLoaded", () => {
       });
 
       // 2. Invoke it. The returned promise is awaited by executeScript, so the
-      //    { count } summary comes back as injection.result.
+      //    { count, scroll } summary comes back as injection.result.
       const [injection] = await chrome.scripting.executeScript({
         target: { tabId: tab.id },
-        func: () => globalThis.xBookmarkExporter.exportBookmarks()
+        func: options => globalThis.xBookmarkExporter.exportBookmarks(options),
+        args: [{ untilMonth: useAutoScroll ? untilMonth : null }]
       });
 
-      const count = injection?.result?.count ?? 0;
+      const { count = 0, scroll = null } = injection?.result ?? {};
 
-      if (count > 0) {
-        setStatus(`Exported ${count} post${count === 1 ? "" : "s"} to CSV.`);
-      } else {
+      if (count === 0) {
         setStatus("No posts found — open your X bookmarks page first.", "error");
+        return;
       }
+
+      const label = `${count} post${count === 1 ? "" : "s"}`;
+
+      if (scroll && !scroll.reached) {
+        // The oldest months it saw make a stalled scroll diagnosable: "none"
+        // means the labels were unparsable, not that the timeline ended.
+        const tail = (scroll.tailMonths ?? []).filter(Boolean).join(", ");
+        const seen = tail ? `; oldest seen: ${tail}` : "";
+
+        setStatus(
+          `Exported ${label} (auto-scroll stopped early: ${scroll.reason}${seen}).`,
+          "error"
+        );
+        return;
+      }
+
+      setStatus(
+        useAutoScroll
+          ? `Exported ${label}, back to ${monthLabel(untilMonth)}.`
+          : `Exported ${label} to CSV.`
+      );
     } catch (error) {
       setStatus(`Failed: ${error.message}`, "error");
     } finally {

@@ -5,7 +5,7 @@
     <title>X Bookmark Exporter</title>
     <style>
       body {
-        width: 240px;
+        width: 260px;
         margin: 0;
         padding: 14px;
         font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -17,6 +17,50 @@
         margin: 0 0 10px;
         font-size: 14px;
         font-weight: 600;
+      }
+
+      .options {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        margin-bottom: 8px;
+      }
+
+      .options label {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        cursor: pointer;
+      }
+
+      input[type="checkbox"] {
+        margin: 0;
+        cursor: pointer;
+      }
+
+      .picker {
+        display: flex;
+        gap: 8px;
+        margin-bottom: 10px;
+      }
+
+      select {
+        min-width: 0;
+        padding: 5px 6px;
+        font: inherit;
+        color: inherit;
+        background: transparent;
+        border: 1px solid #cfd9de;
+        border-radius: 6px;
+        cursor: pointer;
+      }
+
+      #untilMonth {
+        flex: 1;
+      }
+
+      #untilYear {
+        flex: 0 0 88px;
       }
 
       button {
@@ -47,8 +91,8 @@
       }
 
       /* An empty <p> is 0px tall, so the gap only appears once there is text.
-         Kept as display:none-free on purpose so the aria-live region stays in
-         the accessibility tree. */
+         Kept free of display:none so the aria-live region stays in the
+         accessibility tree. */
       #status:not(:empty) {
         margin-top: 10px;
       }
@@ -65,6 +109,10 @@
         body {
           color: #e7e9ea;
           background: #15202b;
+        }
+
+        select {
+          border-color: #38444d;
         }
 
         button {
@@ -92,6 +140,19 @@
   </head>
   <body>
     <h1>X Bookmark Exporter</h1>
+
+    <div class="options">
+      <label for="autoScroll">
+        <input type="checkbox" id="autoScroll" checked />
+        Auto-scroll until
+      </label>
+    </div>
+
+    <div class="picker">
+      <select id="untilMonth" aria-label="Boundary month"></select>
+      <select id="untilYear" aria-label="Boundary year"></select>
+    </div>
+
     <button type="button" id="start">Start Exporting</button>
     <p id="status" role="status" aria-live="polite"></p>
     <script src="script.js"></script>

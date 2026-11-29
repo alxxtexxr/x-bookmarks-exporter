@@ -1,5 +1,5 @@
 // Injected into the X page's isolated world by the popup, then invoked through
-// globalThis.xBookmarkExporter.exportBookmarks().
+// globalThis.xBookmarkExporter.exportBookmarks(options).
 //
 // Top-level `function` declarations and `var` are deliberate: this file is
 // re-injected on every click, and `const`/`let` would throw
@@ -22,6 +22,18 @@ var XBE_CSV_COLUMNS = [
 
 // Array cells (media URLs, avatar srcset entries) are joined with ", ".
 var XBE_ARRAY_SEPARATOR = ", ";
+
+// Auto-scroll tuning.
+var XBE_SCROLL_STEP_DELAY = 1200; // ms to wait after each scroll for new posts
+var XBE_SCROLL_STALL_DELAY = 3000; // longer wait once a step brings nothing new
+var XBE_SCROLL_MAX_STEPS = 400; // hard stop
+var XBE_SCROLL_STALL_LIMIT = 6; // consecutive quiet steps before giving up
+// How many consecutive posts at the oldest end of the timeline must belong to
+// the boundary month (or older) before the scroll stops. A single stray old
+// bookmark inside a newer run must not end the export early:
+//   nov, nov, oct, nov, nov -> keep scrolling
+//   nov, oct, oct, oct      -> boundary reached
+var XBE_MONTH_CONFIRM = 3;
 
 // Note: innerText (not textContent) is used on purpose for post copy and
 // header labels — it reflects rendered line breaks in X's whitespace-pre-wrap
@@ -113,7 +125,7 @@ function xbeToCSV(rows) {
 function xbeDownloadCSV(rows, filename) {
   const csv = xbeToCSV(rows);
   // The BOM makes Excel read the file as UTF-8 (post text has emoji/math chars).
-  const blob = new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8;" });
+  const blob = new Blob([`\ufeff${csv}`], { type: "text/csv;charset=utf-8;" });
   const url = URL.createObjectURL(blob);
 
   const link = document.createElement("a");
@@ -133,7 +145,6 @@ function xbeCollectArticles() {
   const scoped = [...document.querySelectorAll('#urt\\:bookmarks article')];
   if (scoped.length) return scoped;
 
-  console.warn("[WARN] No posts under #urt:bookmarks, falling back to main article");
   return [...document.querySelectorAll("main article")];
 }
 
@@ -206,6 +217,138 @@ async function xbeScrapeArticle(article) {
   };
 }
 
+// YYYY-MM of a rendered post, or null when its label cannot be parsed.
+function xbePostMonth(article) {
+  const statusLink = article.querySelector('a[href*="/status/"]');
+  const date = xbeResolvePostDate(statusLink?.innerText.trim() || null);
+
+  return date ? date.slice(0, 7) : null;
+}
+
+// Months of the oldest rendered posts, e.g. ["2026-11", "2026-10", "2026-10"].
+function xbeTailMonths(articles) {
+  return articles
+    .slice(-XBE_MONTH_CONFIRM)
+    .map(article => xbePostMonth(article));
+}
+
+// Confirmed only when the last XBE_MONTH_CONFIRM rendered posts all belong to
+// the boundary month or older. "Older" counts too: a boundary month with no
+// bookmarks must not stall the scroll.
+function xbeReachedMonth(targetMonth) {
+  const tail = xbeTailMonths(xbeCollectArticles());
+
+  if (tail.length < XBE_MONTH_CONFIRM) return false;
+
+  return tail.every(month => month !== null && month <= targetMonth);
+}
+
+function xbeIsScrollable(el) {
+  const { overflowY } = getComputedStyle(el);
+
+  return (
+    /(auto|scroll|overlay)/.test(overflowY) &&
+    el.scrollHeight > el.clientHeight + 50
+  );
+}
+
+// The timeline scrolls the window on x.com; fall back to a real scroll
+// container (checked via computed overflow) if the document does not move.
+function xbeFindScroller() {
+  const doc = document.scrollingElement;
+
+  if (doc && doc.scrollHeight > window.innerHeight + 50) return doc;
+
+  const candidates = [
+    document.querySelector('[data-testid="primaryColumn"]'),
+    document.querySelector("main"),
+    document.body
+  ].filter(Boolean);
+
+  return candidates.find(xbeIsScrollable) ?? doc ?? document.documentElement;
+}
+
+function xbeSetScrollTop(scroller, top) {
+  const isDocument =
+    scroller === document.scrollingElement ||
+    scroller === document.body ||
+    scroller === document.documentElement;
+
+  if (isDocument) {
+    window.scrollTo(0, top);
+    return;
+  }
+
+  scroller.scrollTop = top;
+}
+
+// Nudges upwards first: when the page is already pinned to the bottom,
+// scrollTo(bottom) is a no-op that fires no scroll event, so X's infinite
+// scroll never gets triggered and the timeline looks "finished".
+async function xbeScrollToBottom(scroller) {
+  const maxTop = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+
+  xbeSetScrollTop(scroller, Math.max(0, maxTop - 300));
+  await xbeSleep(150);
+  xbeSetScrollTop(scroller, maxTop);
+}
+
+// Scrolls the timeline back until the oldest rendered posts are confirmed to be
+// at the boundary month, invoking onStep after every scroll so the caller can
+// capture rows before X unmounts them.
+async function xbeAutoScrollUntilMonth(targetMonth, onStep) {
+  const scroller = xbeFindScroller();
+  let lastHeight = -1;
+  let quiet = 0;
+
+  for (let step = 1; step <= XBE_SCROLL_MAX_STEPS; step++) {
+    await xbeScrollToBottom(scroller);
+
+    // Back off once steps stop producing anything.
+    await xbeSleep(quiet > 0 ? XBE_SCROLL_STALL_DELAY : XBE_SCROLL_STEP_DELAY);
+
+    const added = onStep ? await onStep() : 0;
+
+    if (xbeReachedMonth(targetMonth)) {
+      console.log(`[INFO] Reached ${targetMonth} after ${step} scroll(s).`);
+      return { reached: true, steps: step, reason: null, tailMonths: null };
+    }
+
+    const height = scroller.scrollHeight;
+
+    if (height > lastHeight || added > 0) {
+      quiet = 0;
+      lastHeight = height;
+    } else {
+      quiet += 1;
+
+      if (quiet >= XBE_SCROLL_STALL_LIMIT) {
+        const tailMonths = xbeTailMonths(xbeCollectArticles());
+        console.warn(
+          `[WARN] No new posts after ${quiet} quiet scroll(s); oldest months: ${tailMonths.join(", ") || "none"}.`
+        );
+        return { reached: false, steps: step, reason: "no more posts", tailMonths };
+      }
+    }
+
+    if (step % 10 === 0) {
+      const tail = xbeTailMonths(xbeCollectArticles()).join(", ");
+      console.log(
+        `[INFO] Auto-scroll step ${step}, ${targetMonth} not reached yet (oldest: ${tail || "none"}).`
+      );
+    }
+  }
+
+  console.warn(`[WARN] Auto-scroll hit the ${XBE_SCROLL_MAX_STEPS}-step limit.`);
+
+  return {
+    reached: false,
+    steps: XBE_SCROLL_MAX_STEPS,
+    reason: "step limit",
+    tailMonths: xbeTailMonths(xbeCollectArticles())
+  };
+}
+
 function xbeBuildTimestamp(date) {
   return [
     xbePad(date.getFullYear() % 100),
@@ -217,39 +360,67 @@ function xbeBuildTimestamp(date) {
   ].join("");
 }
 
-async function xbeExportBookmarks() {
-  console.log("[INFO] Exporting bookmarked posts...");
+async function xbeExportBookmarks(options) {
+  const untilMonth = options?.untilMonth || null;
 
-  const articles = xbeCollectArticles();
-  console.log(`[INFO] Found ${articles.length} posts`);
+  console.log(
+    untilMonth
+      ? `[INFO] Exporting bookmarked posts, auto-scrolling back to ${untilMonth}...`
+      : "[INFO] Exporting bookmarked posts..."
+  );
+
+  if (!document.querySelector("#urt\\:bookmarks")) {
+    console.warn("[WARN] No #urt:bookmarks container, falling back to main article");
+  }
 
   const results = [];
   const seenUrls = new Set();
 
-  for (const article of articles) {
-    const row = await xbeScrapeArticle(article);
-    if (!row) continue;
+  // X unmounts offscreen posts, so rows must be captured while scrolling
+  // instead of once at the end.
+  const collectVisible = async () => {
+    let added = 0;
 
-    // The virtualized timeline can repeat nodes; keep the first occurrence.
-    if (row.postUrl) {
-      if (seenUrls.has(row.postUrl)) continue;
-      seenUrls.add(row.postUrl);
+    for (const article of xbeCollectArticles()) {
+      const row = await xbeScrapeArticle(article);
+      if (!row) continue;
+
+      // The virtualized timeline can repeat nodes; keep the first occurrence.
+      if (row.postUrl) {
+        if (seenUrls.has(row.postUrl)) continue;
+        seenUrls.add(row.postUrl);
+      }
+
+      results.push(row);
+      added += 1;
     }
 
-    results.push(row);
+    if (added) console.log(`[INFO] Collected ${results.length} posts so far.`);
+
+    return added;
+  };
+
+  await collectVisible();
+
+  let scroll = null;
+  if (untilMonth) {
+    scroll = await xbeAutoScrollUntilMonth(untilMonth, collectVisible);
   }
 
+  // The boundary month only decides when to stop scrolling. Everything that was
+  // captured is exported, including older "stray" posts that showed up before
+  // the boundary was confirmed.
   console.log("[INFO] Bookmarked posts results:", results);
 
   if (!results.length) {
     console.warn("[WARN] Nothing scraped, skipping CSV download.");
-    return { count: 0 };
+    return { count: 0, scroll };
   }
 
   xbeDownloadCSV(results, `x_bookmarks_${xbeBuildTimestamp(new Date())}.csv`);
   console.log(`[INFO] CSV downloaded with ${results.length} rows.`);
 
-  return { count: results.length };
+  return { count: results.length, scroll };
 }
 
 globalThis.xBookmarkExporter = { exportBookmarks: xbeExportBookmarks };
