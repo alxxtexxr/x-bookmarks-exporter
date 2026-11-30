@@ -1,6 +1,6 @@
 {
   "name": "X Bookmarks Exporter",
-  "description": "Browser extension that exports X bookmarks to CSV, auto-scrolling back to any month.",
+  "description": "Browser extension that exports X (Twitter) bookmarks to CSV, auto-scrolling back to any month.",
   "version": "0.1",
   "manifest_version": 3,
   "action": {
