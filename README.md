@@ -3,6 +3,8 @@
 A Chromium browser extension (Chrome, Brave, Edge) that exports your X
 bookmarks to CSV, auto-scrolling back to any month.
 
+<img src="popup.png" width="330" alt="The popup, with auto-scroll enabled">
+
 ## Contents
 
 1. [What it does](#1-what-it-does)
