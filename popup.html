@@ -46,10 +46,23 @@
         accent-color: #1d9bf0;
       }
 
+      /* The wrapper owns the bottom gap so it stays 10px whether or not the
+         hint is rendered. */
+      .picker-group {
+        margin-bottom: 10px;
+      }
+
       .picker {
         display: flex;
         gap: 8px;
-        margin-bottom: 10px;
+      }
+
+      /* Explains the disabled selects. Disabled controls get no mouse events,
+         so a title tooltip would never appear on them. Size is inherited so it
+         matches the #status line it sits near. */
+      .hint {
+        margin: 6px 0 0;
+        color: #71767b;
       }
 
       /* A fieldset groups the column boxes for screen readers, but the default
@@ -189,9 +202,14 @@
       </label>
     </div>
 
-    <div class="picker">
-      <select id="untilMonth" aria-label="Boundary month"></select>
-      <select id="untilYear" aria-label="Boundary year"></select>
+    <div class="picker-group">
+      <div class="picker">
+        <select id="untilMonth" aria-label="Boundary month"></select>
+        <select id="untilYear" aria-label="Boundary year"></select>
+      </div>
+      <p class="hint" id="autoScrollHint">
+        Check "Auto-scroll until" to pick a month/year.
+      </p>
     </div>
 
     <fieldset class="columns">

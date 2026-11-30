@@ -7,6 +7,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const autoScrollEl = document.querySelector("#autoScroll");
   const monthSelect = document.querySelector("#untilMonth");
   const yearSelect = document.querySelector("#untilYear");
+  const autoScrollHint = document.querySelector("#autoScrollHint");
   const columnBoxes = [
     ...document.querySelectorAll("input[name='column']")
   ];
@@ -143,10 +144,13 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   };
 
+  // Disabled selects cannot say why they are disabled (no mouse events reach
+  // them), so the hint is the only thing that explains the dead picker.
   const syncAutoScrollState = () => {
     const enabled = autoScrollEl.checked;
     monthSelect.disabled = !enabled;
     yearSelect.disabled = !enabled;
+    autoScrollHint.hidden = enabled;
   };
 
   // Unticking the last column leaves nothing to write, so the button stops and
