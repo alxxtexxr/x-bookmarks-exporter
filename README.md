@@ -1,6 +1,6 @@
 # X Bookmarks Exporter
 
-A Chromium browser extension (Chrome, Brave, Edge) that exports your X (Twitter)
+A Chromium browser extension (Chrome, Brave, Opera) that exports your X (Twitter)
 bookmarks to CSV, auto-scrolling back to any month.
 
 <img src="popup.png" width="330" alt="The popup, with auto-scroll enabled">
@@ -90,9 +90,9 @@ already in the way are kept, not dropped.
   limit for that session. Reload the page and retry with a nearer month. The
   scroll also gives up after 6 quiet steps or 400 total steps, and clicks X's
   inline retry cell up to 4 times before that.
-- **Tested in Chrome only.** Edge, Brave, Opera and Vivaldi run the same
+- **Tested in Chrome only.** Brave, Edge, Opera and Vivaldi run the same
   extension engine, so it should work there unchanged. When installing, swap
-  `chrome://extensions` for `edge://extensions` or `brave://extensions`.
+  `chrome://extensions` for `brave://extensions` or `edge://extensions`.
 - **Firefox does not work yet.** It runs Manifest V3 extensions, but unlike
   Chrome it does not grant host permissions at install, so the extension cannot
   inject the scraper until you switch the permission on by hand in
