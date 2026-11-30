@@ -165,6 +165,12 @@
         color: #71767b;
       }
 
+      /* Wrong-page hint: informational, not a failure, so it avoids the
+         saturated error red. */
+      #status[data-state="notice"] {
+        color: #71767b;
+      }
+
       #status[data-state="error"] {
         color: #f4212e;
       }

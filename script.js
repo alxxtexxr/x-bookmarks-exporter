@@ -38,9 +38,11 @@ document.addEventListener("DOMContentLoaded", () => {
 
   // Same message everywhere the gate blocks, with the page as a real link so
   // it is one click (and keyboard-focusable) away instead of text to copy.
+  // "notice", not "error": being on the wrong page is a hint, and red is kept
+  // for actual failures.
   const setBlockedStatus = () => {
     statusEl.replaceChildren();
-    statusEl.dataset.state = "error";
+    statusEl.dataset.state = "notice";
 
     const link = document.createElement("a");
     link.href = ALLOWED_URL;
