@@ -77,10 +77,13 @@
         gap: 3px 8px;
       }
 
+      /* Labels are the literal CSV headers, so they are set in a monospace face
+         to read as identifiers and to keep underscores from hiding. */
       .column-grid label {
         display: flex;
         align-items: center;
-        gap: 6px;
+        gap: 5px;
+        font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
         cursor: pointer;
       }
 
@@ -192,38 +195,62 @@
     </div>
 
     <fieldset class="columns">
-      <legend>Fields to export</legend>
+      <legend>Columns to export</legend>
       <div class="column-grid">
         <label>
-          <input type="checkbox" name="column" value="postUrl" checked />Post URL
-        </label>
-        <label>
-          <input type="checkbox" name="column" value="postDate" checked />Post
-          Date
-        </label>
-        <label>
-          <input type="checkbox" name="column" value="postContent" checked />Post
-          Content
-        </label>
-        <label>
-          <input type="checkbox" name="column" value="mediaSrcList" checked />Post
-          Media URLs
+          <input
+            type="checkbox"
+            name="column"
+            value="post_url"
+            checked
+          />post_url
         </label>
         <label>
           <input
             type="checkbox"
             name="column"
-            value="userHandle"
+            value="post_date"
             checked
-          />User Handle
+          />post_date
         </label>
         <label>
-          <input type="checkbox" name="column" value="userName" checked />User
-          Name
+          <input
+            type="checkbox"
+            name="column"
+            value="post_content"
+            checked
+          />post_content
         </label>
         <label>
-          <input type="checkbox" name="column" value="userAvatarSrcList" />User
-          Avatar URLs
+          <input
+            type="checkbox"
+            name="column"
+            value="post_media_urls"
+            checked
+          />post_media_urls
+        </label>
+        <label>
+          <input
+            type="checkbox"
+            name="column"
+            value="user_handle"
+            checked
+          />user_handle
+        </label>
+        <label>
+          <input
+            type="checkbox"
+            name="column"
+            value="user_name"
+            checked
+          />user_name
+        </label>
+        <label>
+          <input
+            type="checkbox"
+            name="column"
+            value="user_avatar_urls"
+          />user_avatar_urls
         </label>
       </div>
     </fieldset>

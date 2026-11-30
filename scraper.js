@@ -15,14 +15,17 @@ var XBE_MONTHS = {
   jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11
 };
 
+// snake_case because these are column identifiers, not JS properties: it is
+// what pandas, SQL and R expect, so no rename is needed on load. Order matches
+// the popup's left stack then right stack.
 var XBE_CSV_COLUMNS = [
-  "postUrl",
-  "postDate",
-  "userName",
-  "userHandle",
-  "postContent",
-  "mediaSrcList",
-  "userAvatarSrcList"
+  "post_url",
+  "post_date",
+  "post_content",
+  "post_media_urls",
+  "user_handle",
+  "user_name",
+  "user_avatar_urls"
 ];
 
 // Array cells (media URLs, avatar srcset entries) are joined with ", ".
@@ -118,7 +121,7 @@ function xbeResolveAbsoluteDate(text, today) {
   return xbeFormatDate(date);
 }
 
-// Every cell is quoted so commas, newlines and quotes inside postContent
+// Every cell is quoted so commas, newlines and quotes inside post_content
 // survive the round trip.
 function xbeEscapeCell(value) {
   if (value == null) return '""';
@@ -183,17 +186,17 @@ function xbeGetAuthor(header, postPath) {
   const avatarImg = header?.querySelector('img[src*="/profile_images/"]') ?? null;
 
   return {
-    userAvatarSrcList: avatarImg
+    user_avatar_urls: avatarImg
       ? (avatarImg.getAttribute("srcset") || avatarImg.src)
           .split(",")
           .map(entry => entry.trim().split(/\s+/)[0])
           .filter(Boolean)
       : [],
-    userName:
+    user_name:
       header?.querySelector('div[class*="font-bold"]')?.innerText.trim() ||
       texts.find(text => text && !text.startsWith("@")) ||
       null,
-    userHandle:
+    user_handle:
       texts.find(text => text.startsWith("@")) ??
       (postPath ? `@${postPath.split("/")[1]}` : null)
   };
@@ -224,7 +227,7 @@ async function xbeScrapeArticle(article) {
   }
 
   const postPath = statusLink?.getAttribute("href") ?? null;
-  // Relative label ("14h", "3d", "Jan 5") — only used to derive postDate.
+  // Relative label ("14h", "3d", "Jan 5") — only used to derive post_date.
   const timeLabel = statusLink?.innerText.trim() || null;
 
   await xbeExpandPost(article);
@@ -235,11 +238,11 @@ async function xbeScrapeArticle(article) {
   const bodyEl = article.querySelector('div[lang][dir="auto"]');
 
   return {
-    postUrl: postPath ? new URL(postPath, location.origin).href : null,
-    postDate: xbeResolvePostDate(timeLabel),
+    post_url: postPath ? new URL(postPath, location.origin).href : null,
+    post_date: xbeResolvePostDate(timeLabel),
     ...xbeGetAuthor(header, postPath),
-    postContent: bodyEl ? bodyEl.innerText.trim() : null,
-    mediaSrcList: [...article.querySelectorAll('img[src*="/media/"]')].map(
+    post_content: bodyEl ? bodyEl.innerText.trim() : null,
+    post_media_urls: [...article.querySelectorAll('img[src*="/media/"]')].map(
       img => img.src
     )
   };
@@ -456,9 +459,9 @@ async function xbeExportBookmarks(options) {
       if (!row) continue;
 
       // The virtualized timeline can repeat nodes; keep the first occurrence.
-      if (row.postUrl) {
-        if (seenUrls.has(row.postUrl)) continue;
-        seenUrls.add(row.postUrl);
+      if (row.post_url) {
+        if (seenUrls.has(row.post_url)) continue;
+        seenUrls.add(row.post_url);
       }
 
       results.push(row);
