@@ -130,16 +130,28 @@ function xbeEscapeCell(value) {
   return `"${text.replace(/"/g, '""')}"`;
 }
 
-function xbeToCSV(rows) {
-  const lines = rows.map(row =>
-    XBE_CSV_COLUMNS.map(column => xbeEscapeCell(row[column])).join(",")
-  );
+// The popup sends whichever columns are ticked. The CSV keeps its canonical
+// order regardless of UI order, and unknown keys are dropped. An empty or
+// unusable selection falls back to every column rather than writing nothing.
+function xbeSelectColumns(columns) {
+  if (!Array.isArray(columns) || !columns.length) return XBE_CSV_COLUMNS;
 
-  return [XBE_CSV_COLUMNS.join(","), ...lines].join("\r\n");
+  const picked = new Set(columns);
+  const ordered = XBE_CSV_COLUMNS.filter(column => picked.has(column));
+
+  return ordered.length ? ordered : XBE_CSV_COLUMNS;
 }
 
-function xbeDownloadCSV(rows, filename) {
-  const csv = xbeToCSV(rows);
+function xbeToCSV(rows, columns = XBE_CSV_COLUMNS) {
+  const lines = rows.map(row =>
+    columns.map(column => xbeEscapeCell(row[column])).join(",")
+  );
+
+  return [columns.join(","), ...lines].join("\r\n");
+}
+
+function xbeDownloadCSV(rows, filename, columns = XBE_CSV_COLUMNS) {
+  const csv = xbeToCSV(rows, columns);
   // The BOM makes Excel read the file as UTF-8 (post text has emoji/math chars).
   const blob = new Blob([`\ufeff${csv}`], { type: "text/csv;charset=utf-8;" });
   const url = URL.createObjectURL(blob);
@@ -418,12 +430,14 @@ async function xbeExportBookmarks(options) {
   }
 
   const untilMonth = options?.untilMonth || null;
+  const columns = xbeSelectColumns(options?.columns);
 
   console.log(
     untilMonth
       ? `[INFO] Exporting bookmarked posts, auto-scrolling back to ${untilMonth}...`
       : "[INFO] Exporting bookmarked posts..."
   );
+  console.log(`[INFO] Columns: ${columns.join(", ")}`);
 
   if (!document.querySelector("#urt\\:bookmarks")) {
     console.warn("[WARN] No #urt:bookmarks container, falling back to main article");
@@ -473,10 +487,16 @@ async function xbeExportBookmarks(options) {
     return { count: 0, scroll };
   }
 
-  xbeDownloadCSV(results, `x_bookmarks_${xbeBuildTimestamp(new Date())}.csv`);
-  console.log(`[INFO] CSV downloaded with ${results.length} rows.`);
+  xbeDownloadCSV(
+    results,
+    `x_bookmarks_${xbeBuildTimestamp(new Date())}.csv`,
+    columns
+  );
+  console.log(
+    `[INFO] CSV downloaded with ${results.length} rows and ${columns.length} columns.`
+  );
 
-  return { count: results.length, scroll };
+  return { count: results.length, scroll, columns: columns.length };
 }
 
 globalThis.xBookmarkExporter = { exportBookmarks: xbeExportBookmarks };

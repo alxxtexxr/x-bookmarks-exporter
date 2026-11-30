@@ -7,12 +7,26 @@ document.addEventListener("DOMContentLoaded", () => {
   const autoScrollEl = document.querySelector("#autoScroll");
   const monthSelect = document.querySelector("#untilMonth");
   const yearSelect = document.querySelector("#untilYear");
+  const columnBoxes = [
+    ...document.querySelectorAll("input[name='column']")
+  ];
 
   // Chrome cannot restrict host_permissions by path (a path is treated as
   // "/*"), so the allowed page is enforced here and again in scraper.js.
   const ALLOWED_URL = "https://x.com/i/history";
 
   let activeTabAllowed = false;
+  let busy = false;
+  let columnErrorShown = false;
+
+  const selectedColumns = () =>
+    columnBoxes.filter(box => box.checked).map(box => box.value);
+
+  // Three independent reasons to block the button: wrong page, no columns
+  // ticked, or a run already in flight.
+  const syncStartState = () => {
+    startBtn.disabled = !activeTabAllowed || busy || !selectedColumns().length;
+  };
 
   const isAllowedUrl = url =>
     typeof url === "string" && url.startsWith(ALLOWED_URL);
@@ -25,7 +39,7 @@ document.addEventListener("DOMContentLoaded", () => {
   // Same message everywhere the gate blocks, with the page as a real link so
   // it is one click (and keyboard-focusable) away instead of text to copy.
   const setBlockedStatus = () => {
-    statusEl.textContent = "";
+    statusEl.replaceChildren();
     statusEl.dataset.state = "error";
 
     const link = document.createElement("a");
@@ -54,7 +68,7 @@ document.addEventListener("DOMContentLoaded", () => {
       activeTabAllowed = false;
     }
 
-    startBtn.disabled = !activeTabAllowed;
+    syncStartState();
 
     if (activeTabAllowed) {
       setStatus("");
@@ -133,8 +147,32 @@ document.addEventListener("DOMContentLoaded", () => {
     yearSelect.disabled = !enabled;
   };
 
+  // Unticking the last column leaves nothing to write, so the button stops and
+  // says why. Any other error message (a failed export) is left alone.
+  const syncColumns = () => {
+    syncStartState();
+
+    if (!activeTabAllowed) {
+      setBlockedStatus();
+      return;
+    }
+
+    if (selectedColumns().length) {
+      if (columnErrorShown) {
+        columnErrorShown = false;
+        setStatus("");
+      }
+      return;
+    }
+
+    columnErrorShown = true;
+    setStatus("Pick at least one field to export.", "error");
+  };
+
   yearSelect.addEventListener("change", syncMonthOptions);
   autoScrollEl.addEventListener("change", syncAutoScrollState);
+
+  for (const box of columnBoxes) box.addEventListener("change", syncColumns);
 
   syncMonthOptions();
   syncAutoScrollState();
@@ -156,8 +194,9 @@ document.addEventListener("DOMContentLoaded", () => {
       return;
     }
 
-    startBtn.disabled = true;
+    busy = true;
     startBtn.dataset.busy = "true";
+    syncStartState();
     setStatus(
       useAutoScroll
         ? `Scrolling back to ${monthLabel(untilMonth)}…`
@@ -180,7 +219,12 @@ document.addEventListener("DOMContentLoaded", () => {
       const [injection] = await chrome.scripting.executeScript({
         target: { tabId: tab.id },
         func: options => globalThis.xBookmarkExporter.exportBookmarks(options),
-        args: [{ untilMonth: useAutoScroll ? untilMonth : null }]
+        args: [
+          {
+            untilMonth: useAutoScroll ? untilMonth : null,
+            columns: selectedColumns()
+          }
+        ]
       });
 
       const { count = 0, scroll = null, blocked = false } =
@@ -220,8 +264,9 @@ document.addEventListener("DOMContentLoaded", () => {
     } catch (error) {
       setStatus(`Failed: ${error.message}`, "error");
     } finally {
+      busy = false;
       delete startBtn.dataset.busy;
-      startBtn.disabled = !activeTabAllowed;
+      syncStartState();
     }
   });
 });
