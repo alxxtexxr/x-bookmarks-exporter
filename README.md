@@ -1,7 +1,7 @@
 # X Bookmarks Exporter
 
-A Chrome extension that exports your X bookmarks to a CSV file, and can
-auto-scroll back to any month so older bookmarks are included.
+A Chromium browser extension (Chrome, Brave, Edge) that exports your X
+bookmarks to CSV, auto-scrolling back to any month.
 
 ## Contents
 
@@ -24,7 +24,8 @@ analytics.
 
 ## 2. Install
 
-The extension is not on the Chrome Web Store, so you install it from the files on your own computer.
+The extension is not on the Chrome Web Store, so you install it from the files
+on your own computer.
 
 1. Download the files: on the GitHub page, click **Code** → **Download ZIP**,
    then unzip it. If you use Git, clone the repository instead.
@@ -73,7 +74,7 @@ already in the way are kept, not dropped.
 
 ## 6. Limits and caveats
 
-- **Only runs on `https://x.com/i/history`.** Chrome cannot restrict host
+- **Only runs on `https://x.com/i/history`.** Browsers cannot restrict host
   permissions by path, so the page is checked in code, in both the popup and the
   scraper.
 - **Posts are captured while scrolling**, because X removes off-screen posts
@@ -87,3 +88,10 @@ already in the way are kept, not dropped.
   limit for that session. Reload the page and retry with a nearer month. The
   scroll also gives up after 6 quiet steps or 400 total steps, and clicks X's
   inline retry cell up to 4 times before that.
+- **Tested in Chrome only.** Edge, Brave, Opera and Vivaldi run the same
+  extension engine, so it should work there unchanged. When installing, swap
+  `chrome://extensions` for `edge://extensions` or `brave://extensions`.
+- **Firefox does not work yet.** It runs Manifest V3 extensions, but unlike
+  Chrome it does not grant host permissions at install, so the extension cannot
+  inject the scraper until you switch the permission on by hand in
+  `about:addons`. That needs a code change, not a settings change.
