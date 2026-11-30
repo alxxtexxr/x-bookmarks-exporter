@@ -4,13 +4,20 @@
     <meta charset="utf-8" />
     <title>X Bookmarks Exporter</title>
     <style>
+      /* Fixed "Lights out" palette matching X. color-scheme keeps the native
+         <select> dropdowns and checkboxes dark as well — CSS cannot reach
+         inside those. */
+      :root {
+        color-scheme: dark;
+      }
+
       body {
         width: 300px;
         margin: 0;
         padding: 14px;
         font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
-        color: #0f1419;
-        background: #fff;
+        color: #fff;
+        background: #000;
       }
 
       h1 {
@@ -36,6 +43,7 @@
       input[type="checkbox"] {
         margin: 0;
         cursor: pointer;
+        accent-color: #1d9bf0;
       }
 
       .picker {
@@ -56,7 +64,7 @@
         padding: 0;
         margin-bottom: 5px;
         font-weight: 500;
-        color: #536471;
+        color: #71767b;
       }
 
       /* Column flow so the DOM order stays readable (all of the left stack
@@ -82,9 +90,16 @@
         font: inherit;
         color: inherit;
         background: transparent;
-        border: 1px solid #cfd9de;
+        border: 1px solid #262626;
         border-radius: 6px;
         cursor: pointer;
+      }
+
+      select:focus-visible,
+      button:focus-visible,
+      input[type="checkbox"]:focus-visible {
+        outline: 2px solid #1d9bf0;
+        outline-offset: 2px;
       }
 
       #untilMonth {
@@ -95,20 +110,22 @@
         flex: 0 0 88px;
       }
 
+      /* X's primary action button: a light, fully rounded pill on the dark
+         canvas, which is also the only thing that reads as tappable. */
       button {
         width: 100%;
-        padding: 8px 10px;
+        padding: 9px 10px;
         font: inherit;
-        font-weight: 500;
-        color: #fff;
-        background: #0f1419;
+        font-weight: 700;
+        color: #000;
+        background: #eff3f4;
         border: 0;
-        border-radius: 8px;
+        border-radius: 9999px;
         cursor: pointer;
       }
 
       button:hover:not(:disabled) {
-        background: #272c30;
+        background: #d7dbdc;
       }
 
       /* Disabled because the page is wrong: not-allowed, not progress. */
@@ -124,7 +141,7 @@
 
       #status {
         margin: 0;
-        color: #0a7d33;
+        color: #00ba7c;
         overflow-wrap: anywhere;
       }
 
@@ -145,47 +162,11 @@
       }
 
       #status[data-state="pending"] {
-        color: #5f6368;
+        color: #71767b;
       }
 
       #status[data-state="error"] {
-        color: #b3261e;
-      }
-
-      @media (prefers-color-scheme: dark) {
-        body {
-          color: #e7e9ea;
-          background: #15202b;
-        }
-
-        select {
-          border-color: #38444d;
-        }
-
-        .columns legend {
-          color: #8b98a5;
-        }
-
-        button {
-          color: #0f1419;
-          background: #e7e9ea;
-        }
-
-        button:hover:not(:disabled) {
-          background: #d3d7da;
-        }
-
-        #status {
-          color: #5fd08a;
-        }
-
-        #status[data-state="pending"] {
-          color: #8b98a5;
-        }
-
-        #status[data-state="error"] {
-          color: #ff8a80;
-        }
+        color: #f4212e;
       }
     </style>
   </head>
